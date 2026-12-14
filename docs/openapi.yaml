@@ -1,0 +1,132 @@
+openapi: 3.0.3
+info:
+  title: Odoo REST API
+  version: "1.0"
+  description: |
+    JSON REST API exposed by the `rest_api` Odoo module.
+    Authenticate with an Odoo API key (Preferences > Account Security > New API Key).
+servers:
+  - url: http://localhost:8069/api/v1
+security:
+  - bearerAuth: []
+
+paths:
+  /:
+    get:
+      summary: Current user and available resources
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              example: {"version": "1", "user": {"id": 2, "name": "Mitchell Admin"}, "resources": ["partners", "projects", "tasks"]}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /{resource}:
+    parameters:
+      - $ref: "#/components/parameters/resource"
+    get:
+      summary: List records
+      parameters:
+        - {name: q, in: query, schema: {type: string}, description: Case-insensitive search on the resource search fields}
+        - {name: limit, in: query, schema: {type: integer, default: 20, minimum: 1, maximum: 100}}
+        - {name: offset, in: query, schema: {type: integer, default: 0, minimum: 0}}
+        - {name: order, in: query, schema: {type: string, example: "name asc"}}
+        - {name: project_id, in: query, schema: {type: integer}, description: "Filter (tasks). Other filters: stage_id, partner_id, priority, is_company, country_id..."}
+      responses:
+        "200":
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {type: object}}
+                  meta: {$ref: "#/components/schemas/Meta"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    post:
+      summary: Create a record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {"name": "Fix login on Android", "project_id": 3, "user_ids": [2], "priority": "1"}
+      responses:
+        "201": {description: Created}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+
+  /{resource}/{id}:
+    parameters:
+      - $ref: "#/components/parameters/resource"
+      - {name: id, in: path, required: true, schema: {type: integer}}
+    get:
+      summary: Read one record
+      responses:
+        "200": {description: OK}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      summary: Update a record (only the given fields)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {"stage_id": 5}
+      responses:
+        "200": {description: Updated}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+    delete:
+      summary: Delete a record
+      responses:
+        "204": {description: Deleted}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    resource:
+      name: resource
+      in: path
+      required: true
+      schema: {type: string, enum: [partners, projects, tasks]}
+  schemas:
+    Meta:
+      type: object
+      properties:
+        total: {type: integer}
+        limit: {type: integer}
+        offset: {type: integer}
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: {type: string}
+            message: {type: string}
+            details: {type: object}
+  responses:
+    BadRequest:
+      description: Invalid parameters or body
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+    Unauthorized:
+      description: Missing or invalid API key
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+    Forbidden:
+      description: The key owner has no access (ACL / record rules)
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+    NotFound:
+      description: Unknown resource or record
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+    ValidationError:
+      description: Rejected by Odoo business rules
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
